@@ -1,0 +1,9 @@
+{
+  "name": "Truco-ACK",
+  "short_name": "Truco",
+  "start_url": "/",
+  "display": "fullscreen",
+  "background_color": "#050506",
+  "theme_color": "#050506",
+  "orientation": "portrait"
+}

@@ -1,0 +1,759 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<meta name="theme-color" content="#050506">
+<link rel="manifest" href="manifest.json">
+<title>Truco — Placar</title>
+<style>
+  * {
+    box-sizing: border-box;
+    -webkit-tap-highlight-color: transparent;
+    -webkit-user-select: none;
+    user-select: none;
+  }
+
+  html, body {
+    margin: 0;
+    padding: 0;
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    background: #050506;
+    color: #f4f4f5;
+    font-family: "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  }
+
+  #app {
+    position: fixed;
+    top: 0; left: 0; right: 0; bottom: 0;
+    width: 100%;
+    height: 100%;
+    background: #050506;
+    overflow: hidden;
+  }
+
+  /* Anel luminoso de borda circular 360x360 */
+  #ring {
+    position: absolute;
+    top: 2px; left: 2px; right: 2px; bottom: 2px;
+    border-radius: 50%;
+    border: 3.5px solid #27272e;
+    pointer-events: none;
+    z-index: 25;
+    transition: border-color 0.2s ease, box-shadow 0.2s ease;
+  }
+
+  #ring.stake-3  { border-color: #f59e0b; box-shadow: inset 0 0 26px rgba(245, 158, 11, 0.34); }
+  #ring.stake-6  { border-color: #f97316; box-shadow: inset 0 0 34px rgba(249, 115, 22, 0.45); }
+  #ring.stake-9  { border-color: #ef4444; box-shadow: inset 0 0 42px rgba(239, 68, 68, 0.55); }
+  #ring.stake-12 { border-color: #dc2626; box-shadow: inset 0 0 54px rgba(220, 38, 38, 0.72); animation: pulse-max 0.9s infinite; }
+  #ring.mao11    { border-color: #fbbf24; box-shadow: inset 0 0 32px rgba(251, 191, 36, 0.38); }
+  #ring.ferro    { border-color: #f4f4f5; box-shadow: inset 0 0 40px rgba(244, 244, 245, 0.45); }
+
+  @keyframes pulse-max {
+    0%   { opacity: 1; }
+    50%  { opacity: 0.55; }
+    100% { opacity: 1; }
+  }
+
+  /* Metades NOS (esquerda) e ELES (direita) */
+  .side {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    width: 50%;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding-top: 12px;
+    padding-bottom: 54px;
+    cursor: pointer;
+    transition: background 0.14s ease;
+  }
+
+  #side-nos {
+    left: 0;
+    padding-left: 14px;
+    padding-right: 4px;
+    background: radial-gradient(ellipse 95% 75% at 35% 48%, rgba(220, 38, 38, 0.16) 0%, #090607 62%, #050506 100%);
+  }
+
+  #side-nos.flash {
+    background: radial-gradient(ellipse 95% 80% at 35% 48%, rgba(239, 68, 68, 0.44) 0%, #1a0709 70%, #050506 100%);
+  }
+
+  #side-eles {
+    right: 0;
+    padding-left: 4px;
+    padding-right: 14px;
+    background: radial-gradient(ellipse 95% 75% at 65% 48%, rgba(245, 158, 11, 0.13) 0%, #0a0907 62%, #050506 100%);
+  }
+
+  #side-eles.flash {
+    background: radial-gradient(ellipse 95% 80% at 65% 48%, rgba(245, 158, 11, 0.40) 0%, #1a1407 70%, #050506 100%);
+  }
+
+  /* Divisoria vertical suave */
+  #v-divider {
+    position: absolute;
+    top: 56px;
+    bottom: 92px;
+    left: 50%;
+    width: 1px;
+    margin-left: -0.5px;
+    background: linear-gradient(180deg, rgba(63, 63, 70, 0) 0%, rgba(82, 82, 91, 0.7) 50%, rgba(63, 63, 70, 0) 100%);
+    pointer-events: none;
+    z-index: 12;
+  }
+
+  .team-hdr {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    margin-bottom: 2px;
+  }
+
+  .suit {
+    font-size: 13px;
+    margin-right: 5px;
+  }
+
+  .suit-nos { color: #ef4444; }
+  .suit-eles { color: #fbbf24; }
+
+  .team-name {
+    font-size: 13px;
+    font-weight: 800;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+    color: #d4d4d8;
+  }
+
+  .score-num {
+    font-family: Consolas, "Courier New", monospace;
+    font-size: 74px;
+    font-weight: 800;
+    line-height: 1;
+    letter-spacing: -2px;
+    transition: transform 0.12s ease;
+  }
+
+  #score-nos { color: #ffffff; text-shadow: 0 0 22px rgba(239, 68, 68, 0.35); }
+  #score-eles { color: #ffffff; text-shadow: 0 0 22px rgba(245, 158, 11, 0.32); }
+
+  .score-num.bump { transform: scale(1.16); }
+
+  /* Botao -1 discreto abaixo de cada pontuacao */
+  .minus-btn {
+    margin-top: 8px;
+    width: 52px;
+    height: 28px;
+    border-radius: 999px;
+    border: 1px solid #2e2e36;
+    background: rgba(20, 20, 24, 0.85);
+    color: #a1a1aa;
+    font-family: Consolas, monospace;
+    font-size: 13px;
+    font-weight: 700;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    z-index: 15;
+  }
+
+  .minus-btn:active { background: #27272e; color: #ffffff; }
+
+  /* Capsula superior: Quedas (partidas ganhas) + abre menu */
+  #top-pill {
+    position: absolute;
+    top: 16px;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 20;
+    display: flex;
+    align-items: center;
+    background: #141418;
+    border: 1px solid #3f3f46;
+    border-radius: 999px;
+    padding: 4px 13px;
+    font-family: Consolas, monospace;
+    font-size: 12px;
+    font-weight: 800;
+    color: #e4e4e7;
+    cursor: pointer;
+    white-space: nowrap;
+    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.85);
+  }
+
+  .q-nos { color: #fca5a5; }
+  .q-sep { margin: 0 6px; color: #52525b; }
+  .q-eles { color: #fde68a; }
+  .q-menu { margin-left: 8px; color: #71717a; font-size: 12px; }
+
+  /* Selo Mao de 11 / Mao de Ferro */
+  #special-badge {
+    position: absolute;
+    top: 47px;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 21;
+    background: rgba(245, 158, 11, 0.22);
+    border: 1px solid #fbbf24;
+    color: #fde68a;
+    font-family: Consolas, monospace;
+    font-size: 10px;
+    font-weight: 800;
+    letter-spacing: 1.2px;
+    padding: 2px 10px;
+    border-radius: 999px;
+    text-transform: uppercase;
+    pointer-events: none;
+    display: none;
+    white-space: nowrap;
+  }
+
+  #special-badge.show { display: block; }
+  #special-badge.ferro { background: rgba(255, 255, 255, 0.16); border-color: #ffffff; color: #ffffff; }
+
+  /* Botao TRUCO na base inferior */
+  #truco-btn {
+    position: absolute;
+    bottom: 18px;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 22;
+    min-width: 158px;
+    height: 48px;
+    padding: 0 18px;
+    border-radius: 999px;
+    border: 1.5px solid #3f3f46;
+    background: linear-gradient(180deg, #222229 0%, #15151a 100%);
+    color: #f4f4f5;
+    font-family: Consolas, "Segoe UI", sans-serif;
+    font-size: 14px;
+    font-weight: 800;
+    letter-spacing: 1.6px;
+    text-transform: uppercase;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    box-shadow: 0 8px 22px rgba(0, 0, 0, 0.85), inset 0 1px 0 rgba(255, 255, 255, 0.10);
+    transition: transform 0.1s ease, background 0.16s ease, border-color 0.16s ease;
+  }
+
+  #truco-btn:active { transform: translateX(-50%) scale(0.95); }
+
+  #truco-btn.lv3 {
+    background: linear-gradient(180deg, #f59e0b 0%, #d97706 100%);
+    border-color: #fde68a;
+    color: #09090b;
+    box-shadow: 0 6px 24px rgba(245, 158, 11, 0.45);
+  }
+
+  #truco-btn.lv6 {
+    background: linear-gradient(180deg, #f97316 0%, #ea580c 100%);
+    border-color: #fed7aa;
+    color: #ffffff;
+    box-shadow: 0 6px 26px rgba(249, 115, 22, 0.50);
+  }
+
+  #truco-btn.lv9 {
+    background: linear-gradient(180deg, #ef4444 0%, #dc2626 100%);
+    border-color: #fecaca;
+    color: #ffffff;
+    box-shadow: 0 6px 28px rgba(239, 68, 68, 0.55);
+  }
+
+  #truco-btn.lv12 {
+    background: linear-gradient(180deg, #dc2626 0%, #991b1b 100%);
+    border-color: #ffffff;
+    color: #ffffff;
+    box-shadow: 0 0 32px rgba(239, 68, 68, 0.80);
+  }
+
+  #stake-badge {
+    margin-left: 8px;
+    padding: 2px 7px;
+    border-radius: 999px;
+    background: rgba(0, 0, 0, 0.35);
+    font-size: 12px;
+    font-weight: 800;
+  }
+
+  /* Overlay de Vitoria (12 tentos) */
+  #win-overlay {
+    position: absolute;
+    top: 0; left: 0; right: 0; bottom: 0;
+    z-index: 40;
+    background: radial-gradient(circle at 50% 45%, rgba(28, 12, 14, 0.96) 0%, rgba(5, 5, 6, 0.98) 78%);
+    display: none;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    padding: 28px;
+  }
+
+  #win-overlay.open { display: flex; }
+
+  #win-suit { font-size: 38px; line-height: 1; margin-bottom: 8px; }
+  #win-title { font-size: 22px; font-weight: 900; letter-spacing: 1.4px; text-transform: uppercase; color: #ffffff; }
+  #win-sub { margin-top: 6px; font-family: Consolas, monospace; font-size: 14px; color: #a1a1aa; }
+  #btn-new-round {
+    margin-top: 20px;
+    background: linear-gradient(180deg, #ef4444 0%, #dc2626 100%);
+    color: #ffffff;
+    border: 1px solid rgba(254, 202, 202, 0.4);
+    border-radius: 999px;
+    padding: 12px 28px;
+    font-size: 13px;
+    font-weight: 800;
+    letter-spacing: 1.4px;
+    text-transform: uppercase;
+    cursor: pointer;
+    box-shadow: 0 6px 22px rgba(220, 38, 38, 0.45);
+  }
+
+  /* Menu rapido (Desfazer / Modo / Zerar) */
+  #menu-overlay {
+    position: absolute;
+    top: 0; left: 0; right: 0; bottom: 0;
+    z-index: 45;
+    background: rgba(8, 8, 10, 0.96);
+    display: none;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 26px 24px 18px 24px;
+  }
+
+  #menu-overlay.open { display: flex; }
+
+  .m-title {
+    font-family: Consolas, monospace;
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 2.2px;
+    text-transform: uppercase;
+    color: #71717a;
+    margin-bottom: 12px;
+  }
+
+  .m-grid {
+    width: 244px;
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+  }
+
+  .m-btn {
+    width: 116px;
+    height: 70px;
+    margin-bottom: 10px;
+    border-radius: 14px;
+    border: 1px solid #3f3f46;
+    background: linear-gradient(180deg, #1d1d22 0%, #141418 100%);
+    color: #f4f4f5;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    padding: 6px;
+  }
+
+  .m-btn .m-ico { font-size: 18px; line-height: 1; margin-bottom: 5px; }
+  .m-btn .m-lbl { font-size: 10px; font-weight: 700; letter-spacing: 0.7px; text-transform: uppercase; text-align: center; }
+  .m-btn.amber { border-color: rgba(245, 158, 11, 0.55); color: #fde68a; }
+  .m-btn.red   { border-color: rgba(239, 68, 68, 0.55); color: #fca5a5; }
+
+  #btn-menu-close {
+    margin-top: 4px;
+    background: #18181b;
+    color: #d4d4d8;
+    border: 1px solid #3f3f46;
+    border-radius: 999px;
+    padding: 8px 26px;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 1.2px;
+    text-transform: uppercase;
+    cursor: pointer;
+  }
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="ring"></div>
+
+  <!-- Placar de quedas no topo (toque abre menu) -->
+  <div id="top-pill">
+    <span class="q-nos" id="q-nos">0</span>
+    <span class="q-sep">×</span>
+    <span class="q-eles" id="q-eles">0</span>
+    <span class="q-menu">⋯</span>
+  </div>
+
+  <div id="special-badge">Mão de 11</div>
+
+  <!-- Metade NOS -->
+  <div id="side-nos" class="side">
+    <div class="team-hdr">
+      <span class="suit suit-nos">♥</span>
+      <span class="team-name">NÓS</span>
+    </div>
+    <div id="score-nos" class="score-num">0</div>
+    <button id="minus-nos" class="minus-btn" type="button">−1</button>
+  </div>
+
+  <div id="v-divider"></div>
+
+  <!-- Metade ELES -->
+  <div id="side-eles" class="side">
+    <div class="team-hdr">
+      <span class="suit suit-eles">♠</span>
+      <span class="team-name">ELES</span>
+    </div>
+    <div id="score-eles" class="score-num">0</div>
+    <button id="minus-eles" class="minus-btn" type="button">−1</button>
+  </div>
+
+  <!-- Botao TRUCO -->
+  <button id="truco-btn" type="button">
+    <span id="truco-txt">TRUCO</span>
+    <span id="stake-badge">+1</span>
+  </button>
+
+  <!-- Tela de Vitoria -->
+  <div id="win-overlay">
+    <div id="win-suit">♥</div>
+    <div id="win-title">NÓS VENCEMOS!</div>
+    <div id="win-sub">Quedas: 1 × 0</div>
+    <button id="btn-new-round" type="button">Nova Queda</button>
+  </div>
+
+  <!-- Menu rapido -->
+  <div id="menu-overlay">
+    <div class="m-title">Mesa de Truco</div>
+    <div class="m-grid">
+      <button id="btn-undo" class="m-btn amber" type="button">
+        <span class="m-ico">↩</span>
+        <span class="m-lbl">Desfazer</span>
+      </button>
+      <button id="btn-mode" class="m-btn" type="button">
+        <span class="m-ico">♠</span>
+        <span class="m-lbl" id="mode-lbl">Paulista</span>
+      </button>
+      <button id="btn-reset-hand" class="m-btn" type="button">
+        <span class="m-ico">↺</span>
+        <span class="m-lbl">Zerar 0×0</span>
+      </button>
+      <button id="btn-reset-all" class="m-btn red" type="button">
+        <span class="m-ico">✕</span>
+        <span class="m-lbl">Zerar Tudo</span>
+      </button>
+    </div>
+    <button id="btn-menu-close" type="button">Fechar</button>
+  </div>
+</div>
+
+<script>
+(function () {
+  'use strict';
+
+  var STORAGE_KEY = 'truco_watch_state_v1';
+  var MODES = {
+    paulista: { name: 'Paulista', steps: [1, 3, 6, 9, 12], labels: ['TRUCO', 'SEIS!', 'NOVE!', 'DOZE!', 'VALE 12'] },
+    mineiro:  { name: 'Mineiro',  steps: [2, 4, 8, 10, 12], labels: ['TRUCO', 'SEIS!', 'DEZ!', 'DOZE!', 'VALE 12'] }
+  };
+
+  var state = {
+    nos: 0,
+    eles: 0,
+    qNos: 0,
+    qEles: 0,
+    stepIdx: 0,
+    mode: 'paulista',
+    history: []
+  };
+
+  try {
+    var saved = localStorage.getItem(STORAGE_KEY);
+    if (saved) {
+      var parsed = JSON.parse(saved);
+      if (parsed && typeof parsed.nos === 'number' && typeof parsed.eles === 'number') {
+        state.nos = parsed.nos;
+        state.eles = parsed.eles;
+        state.qNos = parsed.qNos || 0;
+        state.qEles = parsed.qEles || 0;
+        state.stepIdx = parsed.stepIdx || 0;
+        state.mode = MODES[parsed.mode] ? parsed.mode : 'paulista';
+        state.history = Array.isArray(parsed.history) ? parsed.history.slice(-20) : [];
+      }
+    }
+  } catch (e) {}
+
+  var ring = document.getElementById('ring');
+  var sideNos = document.getElementById('side-nos');
+  var sideEles = document.getElementById('side-eles');
+  var scoreNos = document.getElementById('score-nos');
+  var scoreEles = document.getElementById('score-eles');
+  var qNosEl = document.getElementById('q-nos');
+  var qElesEl = document.getElementById('q-eles');
+  var specialBadge = document.getElementById('special-badge');
+  var trucoBtn = document.getElementById('truco-btn');
+  var trucoTxt = document.getElementById('truco-txt');
+  var stakeBadge = document.getElementById('stake-badge');
+  var winOverlay = document.getElementById('win-overlay');
+  var winSuit = document.getElementById('win-suit');
+  var winTitle = document.getElementById('win-title');
+  var winSub = document.getElementById('win-sub');
+  var menuOverlay = document.getElementById('menu-overlay');
+  var modeLbl = document.getElementById('mode-lbl');
+
+  function saveState() {
+    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch (e) {}
+  }
+
+  function vibrate(p) {
+    try { if (navigator.vibrate) navigator.vibrate(p); } catch (e) {}
+  }
+
+  function pushUndo() {
+    state.history.push({
+      nos: state.nos,
+      eles: state.eles,
+      qNos: state.qNos,
+      qEles: state.qEles,
+      stepIdx: state.stepIdx
+    });
+    if (state.history.length > 20) state.history.shift();
+  }
+
+  function currentStake() {
+    var steps = MODES[state.mode].steps;
+    return steps[Math.min(state.stepIdx, steps.length - 1)];
+  }
+
+  function isMaoDe11() {
+    return (state.nos === 11 || state.eles === 11) && state.nos < 12 && state.eles < 12;
+  }
+
+  function render() {
+    scoreNos.textContent = String(state.nos);
+    scoreEles.textContent = String(state.eles);
+    qNosEl.textContent = String(state.qNos);
+    qElesEl.textContent = String(state.qEles);
+    modeLbl.textContent = MODES[state.mode].name;
+
+    var stake = currentStake();
+    var m = MODES[state.mode];
+    var mao11 = isMaoDe11();
+    var ferro = (state.nos === 11 && state.eles === 11);
+
+    // Mao de 11 / Mao de Ferro
+    specialBadge.className = '';
+    if (ferro) {
+      specialBadge.textContent = 'MÃO DE FERRO';
+      specialBadge.className = 'show ferro';
+    } else if (mao11) {
+      specialBadge.textContent = state.nos === 11 ? 'MÃO DE 11 · NÓS' : 'MÃO DE 11 · ELES';
+      specialBadge.className = 'show';
+    }
+
+    // Botao TRUCO e anel
+    trucoBtn.className = '';
+    ring.className = '';
+    if (state.stepIdx === 0) {
+      trucoTxt.textContent = 'TRUCO';
+      stakeBadge.textContent = '+' + stake;
+      if (ferro) ring.className = 'ferro';
+      else if (mao11) ring.className = 'mao11';
+    } else {
+      trucoTxt.textContent = m.labels[state.stepIdx - 1] || ('VALE ' + stake);
+      stakeBadge.textContent = '+' + stake;
+      var lv = state.stepIdx === 1 ? '3' : (state.stepIdx === 2 ? '6' : (state.stepIdx === 3 ? '9' : '12'));
+      trucoBtn.className = 'lv' + lv;
+      ring.className = 'stake-' + lv;
+    }
+
+    saveState();
+  }
+
+  function flashSide(team) {
+    var side = team === 'nos' ? sideNos : sideEles;
+    var num = team === 'nos' ? scoreNos : scoreEles;
+    side.classList.add('flash');
+    num.classList.add('bump');
+    setTimeout(function () {
+      side.classList.remove('flash');
+      num.classList.remove('bump');
+    }, 180);
+  }
+
+  function addPoints(team) {
+    if (winOverlay.classList.contains('open') || menuOverlay.classList.contains('open')) return;
+    pushUndo();
+    var pts = currentStake();
+    if (team === 'nos') state.nos = Math.min(12, state.nos + pts);
+    else state.eles = Math.min(12, state.eles + pts);
+    state.stepIdx = 0;
+
+    flashSide(team);
+
+    if (state.nos >= 12 || state.eles >= 12) {
+      var nosWon = state.nos >= 12;
+      if (nosWon) state.qNos += 1;
+      else state.qEles += 1;
+      vibrate([80, 70, 80, 70, 140]);
+      winSuit.textContent = nosWon ? '♥' : '♠';
+      winSuit.style.color = nosWon ? '#ef4444' : '#fbbf24';
+      winTitle.textContent = nosWon ? 'NÓS VENCEMOS!' : 'ELES VENCERAM!';
+      winSub.textContent = 'Quedas: ' + state.qNos + ' × ' + state.qEles;
+      winOverlay.classList.add('open');
+    } else {
+      vibrate(pts > 2 ? [30, 40, 30] : 25);
+    }
+    render();
+  }
+
+  function subOne(team) {
+    if (winOverlay.classList.contains('open') || menuOverlay.classList.contains('open')) return;
+    if ((team === 'nos' && state.nos <= 0) || (team === 'eles' && state.eles <= 0)) return;
+    pushUndo();
+    if (team === 'nos') state.nos = Math.max(0, state.nos - 1);
+    else state.eles = Math.max(0, state.eles - 1);
+    vibrate(18);
+    render();
+  }
+
+  function raiseTruco() {
+    if (winOverlay.classList.contains('open') || menuOverlay.classList.contains('open')) return;
+    var maxIdx = MODES[state.mode].steps.length - 1;
+    if (state.stepIdx >= maxIdx) {
+      state.stepIdx = 0;
+      vibrate(20);
+    } else {
+      state.stepIdx += 1;
+      var pats = [[25], [40], [35, 50, 35], [35, 45, 35, 45, 35], [100, 60, 100]];
+      vibrate(pats[state.stepIdx] || 40);
+    }
+    render();
+  }
+
+  // Eventos nos lados (com protecao contra duplo toque no -1)
+  document.getElementById('minus-nos').addEventListener('click', function (e) {
+    e.stopPropagation();
+    subOne('nos');
+  }, false);
+
+  document.getElementById('minus-eles').addEventListener('click', function (e) {
+    e.stopPropagation();
+    subOne('eles');
+  }, false);
+
+  sideNos.addEventListener('click', function () { addPoints('nos'); }, false);
+  sideEles.addEventListener('click', function () { addPoints('eles'); }, false);
+
+  // Botao TRUCO: toque sobe aposta; segurar cancela volta pra +1/+2
+  var trucoHoldTimer = null;
+  var trucoHoldFired = false;
+
+  trucoBtn.addEventListener('touchstart', function () {
+    trucoHoldFired = false;
+    clearTimeout(trucoHoldTimer);
+    trucoHoldTimer = setTimeout(function () {
+      if (state.stepIdx > 0) {
+        trucoHoldFired = true;
+        state.stepIdx = 0;
+        vibrate(30);
+        render();
+      }
+    }, 550);
+  }, { passive: true });
+
+  trucoBtn.addEventListener('touchend', function () {
+    clearTimeout(trucoHoldTimer);
+  }, { passive: true });
+
+  trucoBtn.addEventListener('click', function () {
+    if (trucoHoldFired) { trucoHoldFired = false; return; }
+    raiseTruco();
+  }, false);
+
+  // Tela de vitoria
+  document.getElementById('btn-new-round').addEventListener('click', function () {
+    state.nos = 0;
+    state.eles = 0;
+    state.stepIdx = 0;
+    winOverlay.classList.remove('open');
+    vibrate(30);
+    render();
+  }, false);
+
+  // Menu superior
+  document.getElementById('top-pill').addEventListener('click', function () {
+    menuOverlay.classList.add('open');
+  }, false);
+
+  document.getElementById('btn-menu-close').addEventListener('click', function () {
+    menuOverlay.classList.remove('open');
+  }, false);
+
+  document.getElementById('btn-undo').addEventListener('click', function () {
+    if (state.history.length > 0) {
+      var prev = state.history.pop();
+      state.nos = prev.nos;
+      state.eles = prev.eles;
+      state.qNos = prev.qNos;
+      state.qEles = prev.qEles;
+      state.stepIdx = prev.stepIdx;
+      vibrate([20, 40, 20]);
+      render();
+    }
+    menuOverlay.classList.remove('open');
+  }, false);
+
+  document.getElementById('btn-mode').addEventListener('click', function () {
+    state.mode = (state.mode === 'paulista') ? 'mineiro' : 'paulista';
+    state.stepIdx = 0;
+    vibrate(25);
+    render();
+  }, false);
+
+  document.getElementById('btn-reset-hand').addEventListener('click', function () {
+    pushUndo();
+    state.nos = 0;
+    state.eles = 0;
+    state.stepIdx = 0;
+    vibrate(40);
+    render();
+    menuOverlay.classList.remove('open');
+  }, false);
+
+  document.getElementById('btn-reset-all').addEventListener('click', function () {
+    state.nos = 0;
+    state.eles = 0;
+    state.qNos = 0;
+    state.qEles = 0;
+    state.stepIdx = 0;
+    state.history = [];
+    vibrate(60);
+    render();
+    menuOverlay.classList.remove('open');
+  }, false);
+
+  render();
+
+  if ('serviceWorker' in navigator && location.protocol === 'https:') {
+    navigator.serviceWorker.register('/sw.js').catch(function () {});
+  }
+})();
+</script>
+</body>
+</html>
