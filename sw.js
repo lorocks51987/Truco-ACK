@@ -1,5 +1,5 @@
-var CACHE_NAME = 'truco-ack-v1';
-var ASSETS = ['/', '/truco.html', '/manifest.json'];
+var CACHE_NAME = 'truco-ack-v2';
+var ASSETS = ['/', '/truco.html', '/manifest.json', '/favicon.svg', '/favicon.png', '/icon-192.png'];
 
 self.addEventListener('install', function (e) {
   e.waitUntil(

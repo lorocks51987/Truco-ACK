@@ -6,6 +6,7 @@ Funciona no Windows e macOS.
 """
 from __future__ import annotations
 
+import base64
 import concurrent.futures
 import ipaddress
 import os
@@ -14,11 +15,13 @@ import shutil
 import socket
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 ENV_FILE = HERE / ".env"
 HTML_SRC = HERE / "truco.html"
+FAVICON_PNG = HERE / "favicon.png"
 REMOTE_PATH = "/opt/usr/home/owner/apps_rw/.shared/com.samsung.wbrowser/data/truco.html"
 
 SDB_CANDIDATES = [
@@ -134,7 +137,19 @@ def main() -> None:
     subprocess.run([sdb, "connect", watch_ip], check=False)
 
     print(f"Enviando {HTML_SRC.name} para a memoria interna do relogio...")
-    subprocess.run([sdb, "-s", target, "push", str(HTML_SRC), REMOTE_PATH], check=True)
+    html_text = HTML_SRC.read_text(encoding="utf-8")
+    if FAVICON_PNG.exists():
+        b64 = base64.b64encode(FAVICON_PNG.read_bytes()).decode("ascii")
+        data_uri = f"data:image/png;base64,{b64}"
+        html_text = html_text.replace('href="favicon.png"', f'href="{data_uri}"')
+        html_text = html_text.replace('href="icon-192.png"', f'href="{data_uri}"')
+    with tempfile.NamedTemporaryFile("w", suffix=".html", delete=False, encoding="utf-8") as tf:
+        tf.write(html_text)
+        tmp_html = Path(tf.name)
+    try:
+        subprocess.run([sdb, "-s", target, "push", str(tmp_html), REMOTE_PATH], check=True)
+    finally:
+        tmp_html.unlink(missing_ok=True)
 
     cmd = (
         f"chmod 644 {REMOTE_PATH}; "
